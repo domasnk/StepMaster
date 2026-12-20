@@ -80,13 +80,13 @@
 
       <div class="rounded-xl bg-slate-950/60 border border-slate-800 px-4 py-3 text-sm text-slate-300 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
         <div id="sensorDetail">Paspauskite vieną kartą bet kur ant ekrano arba mygtuką, tada pradėkite eiti.</div>
-        <div id="samplesCounter" class="text-xs text-slate-400 tabular-nums">Judesio signalų: 0 | Pokytis: 0.00</div>
+        <div id="samplesCounter" class="text-xs text-slate-400 tabular-nums">Signalų: 0 | Dinamika: 0.00</div>
       </div>
     </main>
   </div>
 
   <script>
-    const STORAGE_KEY = 'stepmaster_walk_sens_v4';
+    const STORAGE_KEY = 'stepmaster_walk_peak_v5';
     const STEP_LENGTH_M = 0.75;
     const WEIGHT_KG = 70;
 
@@ -106,100 +106,28 @@
       const y = now.getFullYear();
       const m = String(now.getMonth() + 1).padStart(2, '0');
       const d = String(now.getDate()).padStart(2, '0');
-      return `${y}-${m}-${d}`;
-    }
-
-    function loadState() {
-      try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        if (!raw) return { date: todayKey(), steps: 0 };
-        const parsed = JSON.parse(raw);
-        if (parsed.date !== todayKey()) {
-          return { date: todayKey(), steps: 0 };
-        }
-        return { date: todayKey(), steps: Number(parsed.steps) || 0 };
-      } catch {
-        return { date: todayKey(), steps: 0 };
-      }
-    }
-
-    let state = loadState();
-    let activated = false;
-    let activating = false;
-    let permState = 'tikrinama';
-    let motionSamples = 0;
-    let lastDelta = 0;
-    let listenerAttached = false;
-    let lastMagnitude = null;
-    let lastStepTime = 0;
-    let stepArmed = true;
-
-    function saveState() {
-      state.date = todayKey();
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-      } catch {}
-    }
-
-    function renderMetrics() {
-      const steps = Math.max(0, Math.floor(state.steps));
-      const distanceKm = (steps * STEP_LENGTH_M) / 1000;
-      const kcal = Math.round(distanceKm * WEIGHT_KG * 0.57);
-
-      stepsEl.textContent = steps.toLocaleString('lt-LT');
-      distanceEl.textContent = `${distanceKm.toFixed(2)} km`;
-      caloriesEl.textContent = `${kcal.toLocaleString('lt-LT')} kcal`;
-      samplesCounterEl.textContent = `Judesio signalų: ${motionSamples} | Pokytis: ${lastDelta.toFixed(2)}`;
-    }
-
-    function setActiveUI(detail) {
-      statusDotEl.className = 'h-2.5 w-2.5 rounded-full bg-brand-400';
-      statusTextEl.textContent = 'Aktyvu';
-      subtitleTextEl.textContent = 'Aktyvu – eikite, žingsniai skaičiuojami tik einant';
-      activateBtnEl.textContent = 'Aktyvu (sekimas įjungtas)';
-      activateBtnEl.classList.remove('bg-brand-600', 'hover:bg-brand-500');
-      activateBtnEl.classList.add('bg-emerald-800/80', 'text-emerald-200');
-      if (detail) {
-        sensorDetailEl.textContent = detail;
-      }
-    }
-
-    function handleMotionEvent(event) {
-      if (!activated) return;
-
-      const acc = event.accelerationIncludingGravity || event.acceleration;
-      if (!acc) return;
-
-      const x = acc.x ?? 0;
-      const y = acc.y ?? 0;
-      const z = acc.z ?? 0;
-      if (x === 0 && y === 0 && z === 0) return;
-
-      motionSamples += 1;
-      if (motionSamples === 1) {
-        setActiveUI(`Aktyvu (leidimas: ${permState}) – jutiklis veikia, eikite.`);
+      return `${y}-${m}-${d}`; }  function loadState() { try { const raw = localStorage.getItem(STORAGE_KEY); if (!raw) return { date: todayKey(), steps: 0 }; const parsed = JSON.parse(raw); if (parsed.date !== todayKey()) { return { date: todayKey(), steps: 0 }; } return { date: todayKey(), steps: Number(parsed.steps) \vert{}\vert{} 0 }; } catch { return { date: todayKey(), steps: 0 }; } }  let state = loadState(); let activated = false; let activating = false; let permState = 'tikrinama'; let motionSamples = 0; let lastDynamic = 0; let listenerAttached = false;  // Slenkamojo vidurkio fonas ir žingsnio viršūnės/nuosmukio detektorius let baselineMag = null; let peakReached = false; let peakValue = 0; let lastStepTime = 0;  function saveState() { state.date = todayKey(); try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch {} }  function renderMetrics() { const steps = Math.max(0, Math.floor(state.steps)); const distanceKm = (steps * STEP_LENGTH_M) / 1000; const kcal = Math.round(distanceKm * WEIGHT_KG * 0.57);  stepsEl.textContent = steps.toLocaleString('lt-LT'); distanceEl.textContent = `${distanceKm.toFixed(2)} km`;
+      caloriesEl.textContent = `${kcal.toLocaleString('lt-LT')} kcal`; samplesCounterEl.textContent = `Signalų: ${motionSamples} | Dinamika: ${lastDynamic.toFixed(2)}`; }  function setActiveUI(detail) { statusDotEl.className = 'h-2.5 w-2.5 rounded-full bg-brand-400'; statusTextEl.textContent = 'Aktyvu'; subtitleTextEl.textContent = 'Aktyvu – eikite, žingsniai skaičiuojami tik einant'; activateBtnEl.textContent = 'Aktyvu (sekimas įjungtas)'; activateBtnEl.classList.remove('bg-brand-600', 'hover:bg-brand-500'); activateBtnEl.classList.add('bg-emerald-800/80', 'text-emerald-200'); if (detail) { sensorDetailEl.textContent = detail; } }  function handleMotionEvent(event) { if (!activated) return;  const hasGravity = event.accelerationIncludingGravity && (event.accelerationIncludingGravity.x !== null \vert{}\vert{} event.accelerationIncludingGravity.y !== null \vert{}\vert{} event.accelerationIncludingGravity.z !== null);  const hasLinear = event.acceleration && (event.acceleration.x !== null \vert{}\vert{} event.acceleration.y !== null \vert{}\vert{} event.acceleration.z !== null);  let dynamicSignal = 0;  if (hasGravity) { const g = event.accelerationIncludingGravity; const gx = g.x ?? 0; const gy = g.y ?? 0; const gz = g.z ?? 0; if (gx === 0 && gy === 0 && gz === 0 && !hasLinear) return;  const mag = Math.sqrt(gx * gx + gy * gy + gz * gz); if (baselineMag === null) { baselineMag = mag; } else { baselineMag = baselineMag * 0.9 + mag * 0.1; } dynamicSignal = Math.abs(mag - baselineMag); } else if (hasLinear) { const a = event.acceleration; const ax = a.x ?? 0; const ay = a.y ?? 0; const az = a.z ?? 0; if (ax === 0 && ay === 0 && az === 0) return; dynamicSignal = Math.sqrt(ax * ax + ay * ay + az * az); } else { return; }  motionSamples += 1; lastDynamic = dynamicSignal;  if (motionSamples === 1) { setActiveUI(`Aktyvu (leidimas: ${permState}) – jutiklis siunčia signalus, eikite.`);
       }
 
-      const magnitude = Math.sqrt(x * x + y * y + z * z);
       const now = Date.now();
-
-      if (lastMagnitude !== null) {
-        const delta = Math.abs(magnitude - lastMagnitude);
-        lastDelta = delta;
-
-        // Jautresnis ėjimo slenkstis ir švelnesnis atstatymas tarp žingsnių
-        if (delta > 1.05 && stepArmed && now - lastStepTime > 240) {
-          state.steps += 1;
-          lastStepTime = now;
-          stepArmed = false;
-          saveState();
-          renderMetrics();
-        } else if (delta < 0.65) {
-          stepArmed = true;
+      // Fiksuojame viršūnę (ėjimui) ir grįžimą žemiau ramybės ribos su minimaliu 250 ms intervalu
+      if (dynamicSignal > 0.75) {
+        peakReached = true;
+        if (dynamicSignal > peakValue) {
+          peakValue = dynamicSignal;
         }
       }
 
-      lastMagnitude = magnitude;
+      if (peakReached && dynamicSignal < 0.35 && now - lastStepTime > 250) {
+        state.steps += 1;
+        lastStepTime = now;
+        peakReached = false;
+        peakValue = 0;
+        saveState();
+        renderMetrics();
+      }
+
       if (motionSamples % 4 === 0) {
         renderMetrics();
       }
@@ -240,12 +168,12 @@
       }
 
       attachMotionListener();
-      setActiveUI(`Aktyvu (leidimas: ${permState}) – eikite ir stebėkite Pokytis bei Žingsniai.`);
+      setActiveUI(`Aktyvu (leidimas: ${permState}) – eikite ir stebėkite Signalų bei Dinamika.`);
 
       setTimeout(() => {
         if (activated && motionSamples === 0) {
           setActiveUI(
-            `Aktyvu (leidimas: ${permState}), bet signalų 0 – atidarykite tiesiogiai Safari/Chrome ir patikrinkite Motion & Fitness.`
+            `Aktyvu (leidimas: ${permState}), bet Signalų: 0 – atidarykite tiesiogiai Safari/Chrome ir patikrinkite Motion & Fitness.`
           );
         }
       }, 3000);
@@ -267,8 +195,10 @@
       e.stopPropagation();
       state.steps = 0;
       motionSamples = 0;
-      lastDelta = 0;
-      lastMagnitude = null;
+      lastDynamic = 0;
+      baselineMag = null;
+      peakReached = false;
+      peakValue = 0;
       saveState();
       renderMetrics();
     });
