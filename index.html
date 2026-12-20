@@ -36,7 +36,7 @@
     <header class="flex items-center justify-between gap-4">
       <div>
         <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">StepMaster</h1>
-        <p id="subtitleText" class="text-sm text-slate-400">Paspauskite vieną kartą bet kur ant ekrano, po to eikite – žingsniai skaičiuosis auto</p>
+        <p id="subtitleText" class="text-sm text-slate-400">Paspauskite vieną kartą ant ekrano, po to eikite – žingsniai skaičiuosis auto</p>
       </div>
       <div class="flex items-center gap-2 rounded-full bg-slate-900 border border-slate-800 px-3.5 py-1.5 text-xs font-medium text-slate-300">
         <span id="statusDot" class="h-2.5 w-2.5 rounded-full bg-amber-400 animate-pulse"></span>
@@ -80,13 +80,13 @@
 
       <div class="rounded-xl bg-slate-950/60 border border-slate-800 px-4 py-3 text-sm text-slate-300 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
         <div id="sensorDetail">Paspauskite vieną kartą bet kur ant ekrano arba mygtuką, tada pradėkite eiti.</div>
-        <div id="samplesCounter" class="text-xs text-slate-400 tabular-nums">Judesio signalų: 0</div>
+        <div id="samplesCounter" class="text-xs text-slate-400 tabular-nums">Judesio signalų: 0 | Pokytis: 0.00</div>
       </div>
     </main>
   </div>
 
   <script>
-    const STORAGE_KEY = 'stepmaster_auto_fix_v3';
+    const STORAGE_KEY = 'stepmaster_walk_sens_v4';
     const STEP_LENGTH_M = 0.75;
     const WEIGHT_KG = 70;
 
@@ -128,6 +128,7 @@
     let activating = false;
     let permState = 'tikrinama';
     let motionSamples = 0;
+    let lastDelta = 0;
     let listenerAttached = false;
     let lastMagnitude = null;
     let lastStepTime = 0;
@@ -148,7 +149,7 @@
       stepsEl.textContent = steps.toLocaleString('lt-LT');
       distanceEl.textContent = `${distanceKm.toFixed(2)} km`;
       caloriesEl.textContent = `${kcal.toLocaleString('lt-LT')} kcal`;
-      samplesCounterEl.textContent = `Judesio signalų: ${motionSamples}`;
+      samplesCounterEl.textContent = `Judesio signalų: ${motionSamples} | Pokytis: ${lastDelta.toFixed(2)}`;
     }
 
     function setActiveUI(detail) {
@@ -176,7 +177,7 @@
 
       motionSamples += 1;
       if (motionSamples === 1) {
-        setActiveUI(`Aktyvu (leidimas: ${permState}) – jutiklis siunčia signalus, eikite.`);
+        setActiveUI(`Aktyvu (leidimas: ${permState}) – jutiklis veikia, eikite.`);
       }
 
       const magnitude = Math.sqrt(x * x + y * y + z * z);
@@ -184,19 +185,22 @@
 
       if (lastMagnitude !== null) {
         const delta = Math.abs(magnitude - lastMagnitude);
-        if (delta > 1.6 && stepArmed && now - lastStepTime > 250) {
+        lastDelta = delta;
+
+        // Jautresnis ėjimo slenkstis ir švelnesnis atstatymas tarp žingsnių
+        if (delta > 1.05 && stepArmed && now - lastStepTime > 240) {
           state.steps += 1;
           lastStepTime = now;
           stepArmed = false;
           saveState();
           renderMetrics();
-        } else if (delta < 0.85) {
+        } else if (delta < 0.65) {
           stepArmed = true;
         }
       }
 
       lastMagnitude = magnitude;
-      if (motionSamples % 5 === 0) {
+      if (motionSamples % 4 === 0) {
         renderMetrics();
       }
     }
@@ -220,7 +224,6 @@
       activating = true;
       removeActivationListeners();
 
-      // Iškart rodome Aktyvu, kad neišliktų įstrigęs „Paspauskite ekraną“
       activated = true;
       setActiveUI('Aktyvu – tikrinamas judesio jutiklis, pradėkite eiti.');
 
@@ -237,7 +240,7 @@
       }
 
       attachMotionListener();
-      setActiveUI(`Aktyvu (leidimas: ${permState}) – eikite, žingsniai kils automatiškai.`);
+      setActiveUI(`Aktyvu (leidimas: ${permState}) – eikite ir stebėkite Pokytis bei Žingsniai.`);
 
       setTimeout(() => {
         if (activated && motionSamples === 0) {
@@ -264,6 +267,7 @@
       e.stopPropagation();
       state.steps = 0;
       motionSamples = 0;
+      lastDelta = 0;
       lastMagnitude = null;
       saveState();
       renderMetrics();
