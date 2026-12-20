@@ -31,16 +31,16 @@
     };
   </script>
 </head>
-<body class="bg-slate-950 text-slate-100 min-h-screen antialiased selection:bg-brand-500/30 cursor-pointer select-none">
+<body class="bg-slate-950 text-slate-100 min-h-screen antialiased selection:bg-brand-500/30 select-none">
   <div class="max-w-3xl mx-auto px-4 py-8 space-y-6">
     <header class="flex items-center justify-between gap-4">
       <div>
         <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">StepMaster</h1>
-        <p class="text-sm text-slate-400">Paliesk bet kur ekrane – aktyvu ir skaičiuoja einant</p>
+        <p id="subtitleText" class="text-sm text-slate-400">Paspauskite vieną kartą ant ekrano, kad įjungtumėte automatinį ėjimą</p>
       </div>
       <div class="flex items-center gap-2 rounded-full bg-slate-900 border border-slate-800 px-3.5 py-1.5 text-xs font-medium text-slate-300">
-        <span id="statusDot" class="h-2.5 w-2.5 rounded-full bg-brand-400"></span>
-        <span id="statusText">Aktyvu</span>
+        <span id="statusDot" class="h-2.5 w-2.5 rounded-full bg-amber-400 animate-pulse"></span>
+        <span id="statusText">Paspauskite ekraną</span>
       </div>
     </header>
 
@@ -61,14 +61,14 @@
       </div>
 
       <div class="rounded-xl bg-slate-950/60 border border-slate-800 px-4 py-3 text-sm text-slate-300 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-        <div id="sensorDetail">Aktyvu – eik ir žingsniai skaičiuojami.</div>
+        <div id="sensorDetail">Paspauskite vieną kartą bet kur ant ekrano. Po to eikite – žingsniai skaičiuosis automatiškai.</div>
         <div id="samplesCounter" class="text-xs text-slate-400 tabular-nums">Judesio signalų: 0</div>
       </div>
     </main>
   </div>
 
   <script>
-    const STORAGE_KEY = 'stepmaster_auto_state_v2';
+    const STORAGE_KEY = 'stepmaster_auto_only_v1';
     const STEP_LENGTH_M = 0.75;
     const WEIGHT_KG = 70;
 
@@ -77,6 +77,7 @@
     const caloriesEl = document.getElementById('caloriesValue');
     const statusDotEl = document.getElementById('statusDot');
     const statusTextEl = document.getElementById('statusText');
+    const subtitleTextEl = document.getElementById('subtitleText');
     const sensorDetailEl = document.getElementById('sensorDetail');
     const samplesCounterEl = document.getElementById('samplesCounter');
 
@@ -84,124 +85,4 @@
       const now = new Date();
       const y = now.getFullYear();
       const m = String(now.getMonth() + 1).padStart(2, '0');
-      const d = String(now.getDate()).padStart(2, '0');
-      return `${y}-${m}-${d}`;
-    }
-
-    function loadState() {
-      try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        if (!raw) return { date: todayKey(), steps: 0 };
-        const parsed = JSON.parse(raw);
-        if (parsed.date !== todayKey()) {
-          return { date: todayKey(), steps: 0 };
-        }
-        return { date: todayKey(), steps: Number(parsed.steps) || 0 };
-      } catch {
-        return { date: todayKey(), steps: 0 };
-      }
-    }
-
-    let state = loadState();
-    let motionSamples = 0;
-    let listenerAttached = false;
-    let lastMagnitude = null;
-    let lastStepTime = 0;
-    let stepArmed = true;
-
-    function saveState() {
-      state.date = todayKey();
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-      } catch {}
-    }
-
-    function renderMetrics() {
-      const steps = Math.max(0, Math.floor(state.steps));
-      const distanceKm = (steps * STEP_LENGTH_M) / 1000;
-      const kcal = Math.round(distanceKm * WEIGHT_KG * 0.57);
-
-      stepsEl.textContent = steps.toLocaleString('lt-LT');
-      distanceEl.textContent = `${distanceKm.toFixed(2)} km`;
-      caloriesEl.textContent = `${kcal.toLocaleString('lt-LT')} kcal`;
-      samplesCounterEl.textContent = `Judesio signalų: ${motionSamples}`;
-    }
-
-    function markActive(detailText) {
-      statusDotEl.className = 'h-2.5 w-2.5 rounded-full bg-brand-400';
-      statusTextEl.textContent = 'Aktyvu';
-      if (detailText) {
-        sensorDetailEl.textContent = detailText;
-      }
-    }
-
-    function addStep() {
-      state.steps += 1;
-      saveState();
-      renderMetrics();
-    }
-
-    function handleMotionEvent(event) {
-      const acc = event.accelerationIncludingGravity || event.acceleration;
-      if (!acc) return;
-
-      const x = acc.x ?? 0;
-      const y = acc.y ?? 0;
-      const z = acc.z ?? 0;
-      if (x === 0 && y === 0 && z === 0) return;
-
-      motionSamples += 1;
-      markActive('Aktyvu – judesio jutiklis fiksuoja ėjimą.');
-
-      const magnitude = Math.sqrt(x * x + y * y + z * z);
-      const now = Date.now();
-
-      if (lastMagnitude !== null) {
-        const delta = Math.abs(magnitude - lastMagnitude);
-        if (delta > 1.7 && stepArmed && now - lastStepTime > 250) {
-          lastStepTime = now;
-          stepArmed = false;
-          addStep();
-        } else if (delta < 0.85) {
-          stepArmed = true;
-        }
-      }
-
-      lastMagnitude = magnitude;
-      if (motionSamples % 5 === 0) {
-        renderMetrics();
-      }
-    }
-
-    function attachMotionListener() {
-      if (listenerAttached) return;
-      if (typeof window.DeviceMotionEvent !== 'undefined') {
-        window.addEventListener('devicemotion', handleMotionEvent, { passive: true });
-        listenerAttached = true;
-      }
-    }
-
-    async function requestSensorIfNeeded() {
-      if (
-        typeof window.DeviceMotionEvent !== 'undefined' &&
-        typeof DeviceMotionEvent.requestPermission === 'function'
-      ) {
-        try {
-          await DeviceMotionEvent.requestPermission();
-        } catch {}
-      }
-      attachMotionListener();
-    }
-
-    document.addEventListener('pointerdown', async () => {
-      markActive('Aktyvu – pradėtas ėjimo skaičiavimas.');
-      await requestSensorIfNeeded();
-      addStep();
-    });
-
-    renderMetrics();
-    markActive('Aktyvu – paliesk bet kur arba pradėk eiti.');
-    attachMotionListener();
-  </script>
-</body>
-</html>
+      const d = String(now.getDate()).padStart(2,
