@@ -1,0 +1,773 @@
+<!DOCTYPE html>
+<html lang="lt">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>StepMaster – Žingsnių sekimo programėlė</title>
+  <!-- Įkeliame Tailwind CSS ir Inter šriftą -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              50: '#ecfdf5',
+              100: '#d1fae5',
+              400: '#34d399',
+              500: '#10b981',
+              600: '#059669',
+              700: '#047857',
+            },
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    /* Sklandūs perėjimai žiedo progresui ir stulpelinei diagramai */
+    .progress-ring-circle {
+      transition: stroke-dashoffset 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+      transform: rotate(-90deg);
+      transform-origin: 50% 50%;
+    }
+    .bar-fill {
+      transition: height 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+  </style>
+</head>
+<body class="dark min-h-screen bg-slate-950 text-slate-100 antialiased selection:bg-emerald-500 selection:text-white">
+  <!-- Pagrindinis konteineris -->
+  <div class="max-w-4xl mx-auto px-4 py-6 sm:py-10">
+    <!-- Viršutinė antraštė -->
+    <header class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
+      <div class="flex items-center gap-3">
+        <!-- Programėlės logotipas (SVG) -->
+        <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center shadow-lg shadow-emerald-500/20 text-white shrink-0">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-7 h-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" />
+          </svg>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
+              StepMaster
+            </h1>
+            <span class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-emerald-950 text-emerald-300 border border-emerald-800/60">
+              Auto-sekiklis
+            </span>
+          </div>
+          <p id="currentDateLabel" class="text-sm text-slate-400 capitalize">
+            Kraunama data...
+          </p>
+        </div>
+      </div>
+
+      <!-- Tikslo keitimo mygtukas -->
+      <div class="flex items-center gap-2 self-start sm:self-auto">
+        <button
+          id="toggleGoalBtn"
+          type="button"
+          class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 border border-slate-800 text-sm font-semibold text-slate-200 hover:bg-slate-800 transition shadow-sm cursor-pointer"
+        >
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
+          </svg>
+          <span>Tikslas: <strong id="headerGoalDisplay">10 000</strong></span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Pranešimų juosta (naudojama vietoje alert/confirm) -->
+    <div id="statusBanner" class="hidden mb-5 px-4 py-3 rounded-2xl text-sm font-medium border transition-all" role="status" aria-live="polite"></div>
+
+    <!-- Dienos tikslo redagavimo skydelis (išskleidžiamas) -->
+    <section id="goalEditorPanel" class="hidden mb-6 bg-slate-900 border border-slate-800 rounded-3xl p-5 shadow-sm">
+      <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div class="flex-1">
+          <label for="goalInput" class="block text-sm font-semibold text-slate-200 mb-1.5">
+            Nustatykite savo dienos žingsnių tikslą
+          </label>
+          <input
+            id="goalInput"
+            type="number"
+            min="500"
+            max="200000"
+            step="500"
+            class="w-full px-4 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            placeholder="Pvz.: 10000"
+          />
+          <div class="flex flex-wrap gap-2 mt-2.5">
+            <button type="button" data-preset-goal="6000" class="preset-goal-btn px-3 py-1 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-emerald-950 text-slate-300 transition cursor-pointer">6 000</button>
+            <button type="button" data-preset-goal="8000" class="preset-goal-btn px-3 py-1 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-emerald-950 text-slate-300 transition cursor-pointer">8 000</button>
+            <button type="button" data-preset-goal="10000" class="preset-goal-btn px-3 py-1 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-emerald-950 text-slate-300 transition cursor-pointer">10 000</button>
+            <button type="button" data-preset-goal="12500" class="preset-goal-btn px-3 py-1 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-emerald-950 text-slate-300 transition cursor-pointer">12 500</button>
+            <button type="button" data-preset-goal="15000" class="preset-goal-btn px-3 py-1 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-emerald-950 text-slate-300 transition cursor-pointer">15 000</button>
+          </div>
+        </div>
+        <div class="flex items-center gap-2">
+          <button
+            id="saveGoalBtn"
+            type="button"
+            class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white font-semibold text-sm shadow-md shadow-emerald-600/20 transition cursor-pointer"
+          >
+            Išsaugoti tikslą
+          </button>
+          <button
+            id="cancelGoalBtn"
+            type="button"
+            class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-sm transition cursor-pointer"
+          >
+            Atšaukti
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Pagrindinis tinklelis: Kairėje dienos žiedas ir automatinis jutiklis, dešinėje statistika ir 7 dienų istorija -->
+    <main class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <!-- Kairysis stulpelis (7 stulpeliai): Dienos progresas ir automatinis žingsnių jutiklis -->
+      <section class="lg:col-span-7 bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-7 shadow-sm flex flex-col justify-between">
+        <div>
+          <div class="flex items-center justify-between gap-2 mb-4">
+            <h2 class="text-lg font-bold text-white">Šiandienos žingsniai</h2>
+            <span id="goalStatusBadge" class="text-xs font-semibold px-3 py-1 rounded-full bg-slate-800 text-slate-300">
+              0% tikslo
+            </span>
+          </div>
+
+          <!-- Progreso žiedas ir skaičiai -->
+          <div class="flex flex-col sm:flex-row items-center justify-center sm:justify-start gap-6 my-4">
+            <div class="relative w-44 h-44 shrink-0 flex items-center justify-center">
+              <svg class="w-44 h-44" viewBox="0 0 160 160" aria-hidden="true">
+                <!-- Fono žiedas -->
+                <circle
+                  cx="80"
+                  cy="80"
+                  r="66"
+                  fill="none"
+                  stroke-width="14"
+                  class="stroke-slate-800"
+                />
+                <!-- Aktyvus pažangos žiedas -->
+                <circle
+                  id="progressRingCircle"
+                  cx="80"
+                  cy="80"
+                  r="66"
+                  fill="none"
+                  stroke-width="14"
+                  stroke-linecap="round"
+                  class="progress-ring-circle stroke-emerald-500"
+                />
+              </svg>
+              <div class="absolute inset-0 flex flex-col items-center justify-center text-center px-2">
+                <span id="ringPercentText" class="text-2xl font-extrabold text-white">0%</span>
+                <span class="text-xs font-medium text-slate-400 mt-0.5">įvykdyta</span>
+              </div>
+            </div>
+
+            <div class="text-center sm:text-left space-y-1.5">
+              <div id="todayStepsDisplay" class="text-4xl sm:text-5xl font-extrabold tracking-tight text-white tabular-nums">
+                0
+              </div>
+              <div class="text-sm font-medium text-slate-400">
+                iš <span id="goalInlineDisplay" class="font-bold text-slate-200">10 000</span> žingsnių tikslo
+              </div>
+              <p id="remainingStepsText" class="text-sm font-semibold text-emerald-400 pt-1">
+                Liko 10 000 žingsnių iki tikslo
+              </p>
+            </div>
+          </div>
+
+          <!-- Tiesioginė horizontali progreso juosta papildomam aiškumui -->
+          <div class="w-full h-3 rounded-full bg-slate-800 overflow-hidden mb-6">
+            <div
+              id="linearProgressBar"
+              class="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-400 transition-all duration-500"
+              style="width: 0%;"
+            ></div>
+          </div>
+        </div>
+
+        <!-- Minimalus automatinio jutiklio būsenos skydelis -->
+        <div class="pt-4 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">
+              Automatinis skaičiavimas
+            </p>
+            <p id="sensorStatusText" class="text-sm font-semibold text-slate-200 mt-0.5">
+              Paleidžiamas automatinis sekimas...
+            </p>
+          </div>
+          <span id="sensorBadge" class="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full bg-slate-800 text-slate-300 border border-slate-700">
+            <span id="sensorDot" class="w-2 h-2 rounded-full bg-slate-500"></span>
+            <span id="sensorBadgeLabel">Tikrinama</span>
+          </span>
+        </div>
+      </section>
+
+      <!-- Dešinysis stulpelis (5 stulpeliai): Automatinė statistika ir 7 dienų istorija -->
+      <div class="lg:col-span-5 flex flex-col gap-6">
+        <!-- Automatinės statistikos kortelė -->
+        <section class="bg-slate-900 border border-slate-800 rounded-3xl p-6 shadow-sm">
+          <div class="flex items-center justify-between gap-2 mb-4">
+            <h2 class="text-lg font-bold text-white">Automatinė statistika</h2>
+            <span class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-950 text-emerald-300 border border-emerald-800/60">
+              Realiu laiku
+            </span>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3.5">
+            <!-- Atstumas kilometrais -->
+            <div class="p-4 rounded-2xl bg-slate-800/70 border border-slate-800">
+              <div class="flex items-center gap-2 text-slate-400 text-xs font-semibold uppercase tracking-wide mb-1">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7" />
+                </svg>
+                <span>Atstumas</span>
+              </div>
+              <div id="distanceDisplay" class="text-2xl font-extrabold text-white tabular-nums">
+                0,00 km
+              </div>
+            </div>
+
+            <!-- Sudegintos kalorijos -->
+            <div class="p-4 rounded-2xl bg-slate-800/70 border border-slate-800">
+              <div class="flex items-center gap-2 text-slate-400 text-xs font-semibold uppercase tracking-wide mb-1">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-orange-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M17.657 18.657A8 8 0 016.343 7.343S7 9 9 10c0-2 .5-5 2.986-7C14 5 16.09 5.777 17.656 7.343A7.975 7.975 0 0120 13a7.975 7.975 0 01-2.343 5.657z" />
+                </svg>
+                <span>Kalorijos</span>
+              </div>
+              <div id="caloriesDisplay" class="text-2xl font-extrabold text-white tabular-nums">
+                0 kcal
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Savaitės (7 dienų) istorijos diagrama -->
+        <section class="bg-slate-900 border border-slate-800 rounded-3xl p-6 shadow-sm flex-1 flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between gap-2 mb-1">
+              <h2 class="text-lg font-bold text-white">7 dienų istorija</h2>
+              <span id="weeklyTotalBadge" class="text-xs font-bold text-emerald-300 bg-emerald-950 border border-emerald-800/60 px-2.5 py-1 rounded-full">
+                Viso: 0
+              </span>
+            </div>
+            <p class="text-xs text-slate-400 mb-5">
+              Šiandienos įrašas ir 7 dienų suvestinė automatiškai išsaugomi naršyklėje (<code class="font-mono">localStorage</code>).
+            </p>
+
+            <!-- Stulpelinė 7 dienų diagrama -->
+            <div id="weeklyChartContainer" class="grid grid-cols-7 gap-2 items-end h-44 pt-4 pb-1 px-1">
+              <!-- Stulpeliai generuojami dinamiškai per JavaScript -->
+            </div>
+          </div>
+
+          <!-- Savaitės vidurkis -->
+          <div class="mt-4 pt-3.5 border-t border-slate-800 flex items-center justify-between text-xs text-slate-400">
+            <span>7 dienų vidurkis:</span>
+            <span id="weeklyAverageText" class="font-bold text-slate-200">0 žingsnių / d.</span>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <!-- Poraštė -->
+    <footer class="mt-8 text-center text-xs text-slate-500">
+      <strong>StepMaster</strong> – automatinis žingsnių sekiklis kiekvienai dienai. Visi duomenys saugomi jūsų naršyklėje.
+    </footer>
+  </div>
+
+  <script>
+    // =========================================================================
+    // StepMaster – Automatinė žingsnių sekimo logika (DeviceMotion + localStorage)
+    // =========================================================================
+
+    const STORAGE_KEY = 'stepmaster_v2_data';
+    const DEFAULT_GOAL = 10000;
+    const DEFAULT_STEP_LENGTH_CM = 75; // Numatytasis žingsnio ilgis (cm)
+    const DEFAULT_BODY_WEIGHT_KG = 70; // Numatytasis kūno svoris (kg)
+
+    // Žingsnio aptikimo parametrai (akselerometro pagreičio slenkstis ir minimalus intervalas tarp žingsnių)
+    const STEP_ACCEL_THRESHOLD = 2.6; // m/s^2 (be gravitacijos, kai įmanoma, arba net su gravitacija per aukštųjų dažnių filtrą)
+    const MIN_STEP_INTERVAL_MS = 280; // Maksimalus ~3.5 žingsnio per sekundę (kad nebūtų dvigubo skaičiavimo)
+
+    // Lietuviški sutrumpinti savaitės dienų pavadinimai (Sk, Pr, An, Tr, Kt, Pn, Št)
+    const LT_SHORT_DAYS = ['Sk', 'Pr', 'An', 'Tr', 'Kt', 'Pn', 'Št'];
+
+    // Būsenos kintamieji
+    let appState = {
+      goal: DEFAULT_GOAL,
+      stepLengthCm: DEFAULT_STEP_LENGTH_CM,
+      bodyWeightKg: DEFAULT_BODY_WEIGHT_KG,
+      history: {} // Raktas: 'YYYY-MM-DD', reikšmė: žingsnių skaičius
+    };
+
+    // Automatinio jutiklio būsena
+    let isAutoTracking = false;
+    let isPermissionPromptPending = false;
+    let lastStepTimestamp = 0;
+    let gravityMagnitude = 9.81;
+    let bannerTimerId = null;
+
+    // Pagalbinė funkcija: grąžina vietinę datą formatu 'YYYY-MM-DD'
+    function getLocalDateKey(dateObj = new Date()) {
+      const year = dateObj.getFullYear();
+      const month = String(dateObj.getMonth() + 1).padStart(2, '0');
+      const day = String(dateObj.getDate()).padStart(2, '0');
+      return `${year}-${month}-${day}`;
+    }
+
+    // Pagalbinė funkcija: grąžina paskutinių 7 dienų (įskaitant šiandieną) masyvą nuo seniausios iki šiandienos
+    function getLast7Days() {
+      const days = [];
+      const now = new Date();
+      for (let i = 6; i >= 0; i--) {
+        const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+        const key = getLocalDateKey(d);
+        days.push({
+          date: d,
+          key: key,
+          shortLabel: LT_SHORT_DAYS[d.getDay()],
+          isToday: i === 0
+        });
+      }
+      return days;
+    }
+
+    // Skaičių formatavimas lietuviškai (pvz., 10 000)
+    function formatNumberLt(num) {
+      return Math.round(Number(num) || 0).toLocaleString('lt-LT');
+    }
+
+    // Pranešimų juostos atvaizdavimas (vietoj alert())
+    function showBanner(message, type = 'info') {
+      const banner = document.getElementById('statusBanner');
+      if (!banner) return;
+
+      clearTimeout(bannerTimerId);
+
+      const styles = {
+        success: 'bg-emerald-950/90 text-emerald-200 border-emerald-800',
+        warning: 'bg-amber-950/90 text-amber-200 border-amber-800',
+        error: 'bg-rose-950/90 text-rose-200 border-rose-800',
+        info: 'bg-sky-950/90 text-sky-200 border-sky-800'
+      };
+
+      banner.className = `mb-5 px-4 py-3 rounded-2xl text-sm font-medium border transition-all ${styles[type] || styles.info}`;
+      banner.textContent = message;
+      banner.classList.remove('hidden');
+
+      bannerTimerId = setTimeout(() => {
+        banner.classList.add('hidden');
+      }, 4200);
+    }
+
+    // Duomenų užkrovimas iš localStorage su saugiu apdorojimu (try/catch)
+    function loadState() {
+      const todayKey = getLocalDateKey();
+      const baseHistory = {};
+      getLast7Days().forEach((d) => {
+        baseHistory[d.key] = 0;
+      });
+
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) {
+          appState = {
+            goal: DEFAULT_GOAL,
+            stepLengthCm: DEFAULT_STEP_LENGTH_CM,
+            bodyWeightKg: DEFAULT_BODY_WEIGHT_KG,
+            history: baseHistory
+          };
+          saveState();
+          return;
+        }
+
+        const parsed = JSON.parse(raw);
+        const validGoal = Number(parsed.goal);
+        const validStepCm = Number(parsed.stepLengthCm);
+        const validWeightKg = Number(parsed.bodyWeightKg);
+
+        appState.goal = validGoal >= 500 && validGoal <= 200000 ? Math.round(validGoal) : DEFAULT_GOAL;
+        appState.stepLengthCm = validStepCm >= 30 && validStepCm <= 150 ? Math.round(validStepCm) : DEFAULT_STEP_LENGTH_CM;
+        appState.bodyWeightKg = validWeightKg >= 30 && validWeightKg <= 250 ? Math.round(validWeightKg) : DEFAULT_BODY_WEIGHT_KG;
+
+        const loadedHistory = typeof parsed.history === 'object' && parsed.history !== null ? parsed.history : {};
+        appState.history = { ...baseHistory };
+
+        Object.keys(loadedHistory).forEach((dateKey) => {
+          const stepsVal = Number(loadedHistory[dateKey]);
+          if (!Number.isNaN(stepsVal) && stepsVal >= 0) {
+            appState.history[dateKey] = Math.round(stepsVal);
+          }
+        });
+
+        if (typeof appState.history[todayKey] !== 'number') {
+          appState.history[todayKey] = 0;
+        }
+      } catch (err) {
+        console.error('Nepavyko nuskaityti StepMaster duomenų iš localStorage:', err);
+        appState = {
+          goal: DEFAULT_GOAL,
+          stepLengthCm: DEFAULT_STEP_LENGTH_CM,
+          bodyWeightKg: DEFAULT_BODY_WEIGHT_KG,
+          history: baseHistory
+        };
+      }
+    }
+
+    // Duomenų išsaugojimas į localStorage
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+      } catch (err) {
+        console.error('Nepavyko išsaugoti StepMaster duomenų:', err);
+        showBanner('Nepavyko išsaugoti duomenų naršyklės atmintyje.', 'error');
+      }
+    }
+
+    // Grąžina šiandienos žingsnių kiekį
+    function getTodaySteps() {
+      const todayKey = getLocalDateKey();
+      return Number(appState.history[todayKey] || 0);
+    }
+
+    // Automatiškai atnaujina šiandienos žingsnius, išsaugo į localStorage ir atnaujina sąsają
+    function setTodaySteps(newSteps) {
+      const todayKey = getLocalDateKey();
+      const sanitized = Math.max(0, Math.min(1000000, Math.round(Number(newSteps) || 0)));
+      appState.history[todayKey] = sanitized;
+      saveState();
+      renderAll();
+    }
+
+    // Prideda automatiškai aptiktus arba simuliuotus žingsnius prie šiandienos skaičiaus
+    function addDetectedSteps(amount) {
+      const numeric = Math.round(Number(amount) || 0);
+      if (numeric <= 0) return;
+      const updated = getTodaySteps() + numeric;
+      setTodaySteps(updated);
+    }
+    // Atnaujina jutiklio būsenos indikatorių
+    function updateSensorUi() {
+      const statusText = document.getElementById('sensorStatusText');
+      const badge = document.getElementById('sensorBadge');
+      const dot = document.getElementById('sensorDot');
+      const badgeLabel = document.getElementById('sensorBadgeLabel');
+
+      const hasMotionApi = typeof window.DeviceMotionEvent !== 'undefined';
+
+      if (!hasMotionApi) {
+        statusText.textContent = 'Šis įrenginys ar naršyklė nepalaiko judesio jutiklio.';
+        badge.className = 'inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full bg-amber-950 text-amber-300 border border-amber-800/70';
+        dot.className = 'w-2 h-2 rounded-full bg-amber-400';
+        badgeLabel.textContent = 'Nepalaikoma';
+        return;
+      }
+
+      if (isAutoTracking) {
+        statusText.textContent = 'Einant žingsniai skaičiuojami automatiškai';
+        badge.className = 'inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full bg-emerald-950 text-emerald-300 border border-emerald-800/70';
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse';
+        badgeLabel.textContent = 'Aktyvus';
+      } else if (isPermissionPromptPending) {
+        statusText.textContent = 'Palieskite ekraną, kad leistumėte judesio jutiklį';
+        badge.className = 'inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full bg-sky-950 text-sky-300 border border-sky-800/70';
+        dot.className = 'w-2 h-2 rounded-full bg-sky-400 animate-pulse';
+        badgeLabel.textContent = 'Reikia leidimo';
+      } else {
+        statusText.textContent = 'Jutiklis šiuo metu neaktyvus';
+        badge.className = 'inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full bg-slate-800 text-slate-300 border border-slate-700';
+        dot.className = 'w-2 h-2 rounded-full bg-slate-500';
+        badgeLabel.textContent = 'Neaktyvus';
+      }
+    }
+
+    // Apdoroja DeviceMotionEvent judesio duomenis ir aptinka žingsnius
+    function handleDeviceMotion(event) {
+      if (!isAutoTracking) return;
+        if (dynamicMagnitude >= STEP_ACCEL_THRESHOLD) {
+          lastStepTimestamp = now;
+          addDetectedSteps(1);
+        }
+      } catch (err) {
+        console.error('Klaida apdorojant judesio jutiklio duomenis:', err);
+      }
+    }
+
+    // Užregistruoja devicemotion klausytoją ir pažymi aktyvią būseną
+    function attachMotionListener() {
+      if (isAutoTracking) {
+        updateSensorUi();
+        return;
+      }
+      lastStepTimestamp = 0;
+      isAutoTracking = true;
+      isPermissionPromptPending = false;
+      window.addEventListener('devicemotion', handleDeviceMotion, { passive: true });
+      updateSensorUi();
+    }
+
+    // Automatiškai paleidžia jutiklį atidarius puslapį; jei reikia (pvz., iOS), paruošia leidimo užklausą palietus ekraną
+    async function startAutoTrackingOnLoad() {
+      if (typeof window.DeviceMotionEvent === 'undefined') {
+        isAutoTracking = false;
+        isPermissionPromptPending = false;
+        updateSensorUi();
+        return;
+      }
+
+      try {
+        if (typeof window.DeviceMotionEvent.requestPermission === 'function') {
+          isPermissionPromptPending = true;
+          updateSensorUi();
+
+          const onFirstTap = async () => {
+            document.removeEventListener('pointerdown', onFirstTap);
+            document.removeEventListener('touchstart', onFirstTap);
+            try {
+              const permissionState = await window.DeviceMotionEvent.requestPermission();
+              isPermissionPromptPending = false;
+              if (permissionState === 'granted') {
+                attachMotionListener();
+                showBanner('Automatinis žingsnių skaičiavimas įjungtas.', 'success');
+              } else {
+                isAutoTracking = false;
+                updateSensorUi();
+                showBanner('Leidimas naudoti judesio jutiklį nesuteiktas.', 'warning');
+              }
+            } catch (err) {
+              console.error('Nepavyko gauti judesio jutiklio leidimo:', err);
+              isPermissionPromptPending = false;
+              isAutoTracking = false;
+              updateSensorUi();
+            }
+          };
+
+          document.addEventListener('pointerdown', onFirstTap, { once: true, passive: true });
+          document.addEventListener('touchstart', onFirstTap, { once: true, passive: true });
+          return;
+        }
+
+        attachMotionListener();
+      } catch (err) {
+        console.error('Klaida paleidžiant automatinį judesio sekimą:', err);
+        isAutoTracking = false;
+        isPermissionPromptPending = false;
+        updateSensorUi();
+      }
+    }
+
+    // Atnaujina datos antraštę lietuvių kalba
+    function renderHeaderDate() {
+      const el = document.getElementById('currentDateLabel');
+      if (!el) return;
+      try {
+        const formatted = new Intl.DateTimeFormat('lt-LT', {
+          weekday: 'long',
+          year: 'numeric',
+          month: 'long',
+          day: 'numeric'
+        }).format(new Date());
+        el.textContent = formatted;
+      } catch (_) {
+        el.textContent = getLocalDateKey();
+      }
+    }
+
+    // Atnaujina dienos progreso žiedą, juostą ir tekstus
+    function renderDailyProgress() {
+      const steps = getTodaySteps();
+      const goal = appState.goal || DEFAULT_GOAL;
+      const rawPercent = goal > 0 ? (steps / goal) * 100 : 0;
+      const clampedBarPercent = Math.min(100, Math.max(0, rawPercent));
+      const displayPercent = Math.round(rawPercent);
+
+      const circle = document.getElementById('progressRingCircle');
+      const radius = 66;
+      const circumference = 2 * Math.PI * radius;
+      if (circle) {
+        circle.style.strokeDasharray = `${circumference}`;
+        const offset = circumference - (clampedBarPercent / 100) * circumference;
+        circle.style.strokeDashoffset = `${offset}`;
+      }
+
+      const linearBar = document.getElementById('linearProgressBar');
+      if (linearBar) {
+        linearBar.style.width = `${clampedBarPercent}%`;
+      }
+
+      document.getElementById('todayStepsDisplay').textContent = formatNumberLt(steps);
+      document.getElementById('goalInlineDisplay').textContent = formatNumberLt(goal);
+      document.getElementById('headerGoalDisplay').textContent = formatNumberLt(goal);
+      document.getElementById('ringPercentText').textContent = `${displayPercent}%`;
+
+      const badge = document.getElementById('goalStatusBadge');
+      const remainingEl = document.getElementById('remainingStepsText');
+
+      if (steps >= goal) {
+        const extra = steps - goal;
+        badge.textContent = 'Tikslas pasiektas!';
+        badge.className = 'text-xs font-bold px-3 py-1 rounded-full bg-emerald-900/80 text-emerald-200 border border-emerald-700/60';
+        remainingEl.textContent = extra > 0
+          ? `Puiku! Tikslas viršytas ${formatNumberLt(extra)} žingsniais`
+          : 'Puiku! Šiandienos tikslas įvykdytas';
+      } else {
+        const left = goal - steps;
+        badge.textContent = `${displayPercent}% tikslo`;
+        badge.className = 'text-xs font-semibold px-3 py-1 rounded-full bg-slate-800 text-slate-300';
+        remainingEl.textContent = `Liko ${formatNumberLt(left)} žingsnių iki tikslo`;
+      }
+    }
+
+    // Automatiškai skaičiuoja atstumą (km) ir kalorijas (kcal) pagal žingsnius, žingsnio ilgį (cm) ir svorį (kg)
+    function renderEstimatedStats() {
+      const steps = getTodaySteps();
+      const stepLengthMeters = (appState.stepLengthCm || DEFAULT_STEP_LENGTH_CM) / 100;
+      const weightKg = appState.bodyWeightKg || DEFAULT_BODY_WEIGHT_KG;
+
+      const distanceKm = (steps * stepLengthMeters) / 1000;
+      // Apytikslė kalorijų formulė: ~0.57 kcal * svoris (kg) * atstumas (km)
+      const caloriesKcal = Math.round(0.57 * weightKg * distanceKm);
+
+      const formattedKm = distanceKm.toLocaleString('lt-LT', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+      });
+
+      document.getElementById('distanceDisplay').textContent = `${formattedKm} km`;
+      document.getElementById('caloriesDisplay').textContent = `${formatNumberLt(caloriesKcal)} kcal`;
+    }
+
+    // Atnaujina 7 dienų istorijos stulpelinę diagramą
+    function renderWeeklyChart() {
+      const container = document.getElementById('weeklyChartContainer');
+      const totalBadge = document.getElementById('weeklyTotalBadge');
+      const avgText = document.getElementById('weeklyAverageText');
+      if (!container) return;
+
+      const last7 = getLast7Days();
+      const values = last7.map((d) => Number(appState.history[d.key] || 0));
+      const maxVal = Math.max(appState.goal, ...values, 1000);
+      const total7Days = values.reduce((acc, v) => acc + v, 0);
+      const avg7Days = Math.round(total7Days / 7);
+
+      totalBadge.textContent = `Viso: ${formatNumberLt(total7Days)}`;
+      avgText.textContent = `${formatNumberLt(avg7Days)} žingsnių / d.`;
+
+      container.innerHTML = '';
+
+      last7.forEach((dayInfo, idx) => {
+        const val = values[idx];
+        const heightPercent = Math.min(100, Math.max(val > 0 ? 8 : 2, Math.round((val / maxVal) * 100)));
+        const goalMet = val >= appState.goal;
+
+        const col = document.createElement('div');
+        col.className = 'flex flex-col items-center justify-end h-full group';
+        col.title = `${dayInfo.key} (${dayInfo.shortLabel}): ${formatNumberLt(val)} žingsnių`;
+
+        const valLabel = document.createElement('span');
+        valLabel.className = 'text-[10px] font-semibold text-slate-400 mb-1 tabular-nums';
+        valLabel.textContent = val >= 1000 ? `${(val / 1000).toFixed(1).replace('.', ',')}k` : `${val}`;
+
+        const track = document.createElement('div');
+        track.className = 'w-full max-w-[34px] h-28 rounded-xl bg-slate-800/80 flex items-end overflow-hidden p-0.5';
+
+        const bar = document.createElement('div');
+        bar.style.height = `${heightPercent}%`;
+        let barColor = 'bg-emerald-500/75';
+        if (dayInfo.isToday) {
+          barColor = 'bg-gradient-to-t from-emerald-600 to-teal-400';
+        } else if (goalMet) {
+          barColor = 'bg-emerald-400';
+        }
+        bar.className = `bar-fill w-full rounded-lg ${barColor}`;
+
+        const dayLabel = document.createElement('span');
+        dayLabel.className = dayInfo.isToday
+          ? 'mt-1.5 text-xs font-extrabold text-emerald-400'
+          : 'mt-1.5 text-xs font-semibold text-slate-400';
+        dayLabel.textContent = dayInfo.shortLabel;
+
+        track.appendChild(bar);
+        col.appendChild(valLabel);
+        col.appendChild(track);
+        col.appendChild(dayLabel);
+        container.appendChild(col);
+      });
+    }
+
+    // Pilnas sąsajos atnaujinimas
+    function renderAll() {
+      renderHeaderDate();
+      renderDailyProgress();
+      renderEstimatedStats();
+      renderWeeklyChart();
+      updateSensorUi();
+    }
+
+    // Įvykių klausytojų registravimas
+    function bindEvents() {
+      // Tikslo redagavimo skydelio atidarymas / uždarymas
+      const goalPanel = document.getElementById('goalEditorPanel');
+      const goalInput = document.getElementById('goalInput');
+
+      document.getElementById('toggleGoalBtn').addEventListener('click', () => {
+        const isHidden = goalPanel.classList.contains('hidden');
+        if (isHidden) {
+          goalInput.value = appState.goal;
+          goalPanel.classList.remove('hidden');
+          goalInput.focus();
+        } else {
+          goalPanel.classList.add('hidden');
+        }
+      });
+
+      document.getElementById('cancelGoalBtn').addEventListener('click', () => {
+        goalPanel.classList.add('hidden');
+      });
+
+      // Greiti tikslo pasirinkimai
+      document.querySelectorAll('.preset-goal-btn').forEach((presetBtn) => {
+        presetBtn.addEventListener('click', () => {
+          goalInput.value = presetBtn.getAttribute('data-preset-goal');
+        });
+      });
+
+      // Tikslo išsaugojimas
+      document.getElementById('saveGoalBtn').addEventListener('click', () => {
+        const newGoal = Number(goalInput.value);
+        if (!Number.isFinite(newGoal) || newGoal < 500 || newGoal > 200000) {
+          showBanner('Tikslas turi būti tarp 500 ir 200 000 žingsnių.', 'warning');
+          goalInput.focus();
+          return;
+        }
+        appState.goal = Math.round(newGoal);
+        saveState();
+        goalPanel.classList.add('hidden');
+        renderAll();
+        showBanner(`Nustatytas naujas dienos tikslas: ${formatNumberLt(appState.goal)} žingsnių.`, 'success');
+      });
+    }
+
+    // Programėlės paleidimas
+    window.addEventListener('DOMContentLoaded', () => {
+      loadState();
+      bindEvents();
+      renderAll();
+      startAutoTrackingOnLoad();
+    });
+  </script>
+</body>
+</html>
