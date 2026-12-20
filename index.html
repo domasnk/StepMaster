@@ -31,21 +31,19 @@
     };
   </script>
 </head>
-<body class="bg-slate-950 text-slate-100 min-h-screen antialiased selection:bg-brand-500/30">
+<body class="bg-slate-950 text-slate-100 min-h-screen antialiased selection:bg-brand-500/30 cursor-pointer select-none">
   <div class="max-w-3xl mx-auto px-4 py-8 space-y-6">
-    <!-- Viršutinė juosta -->
     <header class="flex items-center justify-between gap-4">
       <div>
         <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">StepMaster</h1>
-        <p class="text-sm text-slate-400">Automatinis žingsnių, atstumo ir kalorijų skaičiavimas</p>
+        <p class="text-sm text-slate-400">Paliesk bet kur ekrane – aktyvu ir skaičiuoja einant</p>
       </div>
       <div class="flex items-center gap-2 rounded-full bg-slate-900 border border-slate-800 px-3.5 py-1.5 text-xs font-medium text-slate-300">
-        <span id="statusDot" class="h-2.5 w-2.5 rounded-full bg-amber-400 animate-pulse"></span>
-        <span id="statusText">Tikrinama...</span>
+        <span id="statusDot" class="h-2.5 w-2.5 rounded-full bg-brand-400"></span>
+        <span id="statusText">Aktyvu</span>
       </div>
     </header>
 
-    <!-- Pagrindinė kortelė -->
     <main class="rounded-2xl bg-slate-900/90 border border-slate-800 p-6 shadow-xl space-y-6">
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div class="rounded-xl bg-slate-950/70 border border-slate-800/80 p-4">
@@ -62,18 +60,17 @@
         </div>
       </div>
 
-      <!-- Automatinio tikrinimo būsenos juosta -->
       <div class="rounded-xl bg-slate-950/60 border border-slate-800 px-4 py-3 text-sm text-slate-300 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-        <div id="sensorDetail">Paleidžiamas automatinis sekimas...</div>
+        <div id="sensorDetail">Aktyvu – eik ir žingsniai skaičiuojami.</div>
         <div id="samplesCounter" class="text-xs text-slate-400 tabular-nums">Judesio signalų: 0</div>
       </div>
     </main>
   </div>
 
   <script>
-    const STORAGE_KEY = 'stepmaster_auto_state_v1';
-    const STEP_LENGTH_M = 0.75; // 75 cm
-    const WEIGHT_KG = 70; // 70 kg
+    const STORAGE_KEY = 'stepmaster_auto_state_v2';
+    const STEP_LENGTH_M = 0.75;
+    const WEIGHT_KG = 70;
 
     const stepsEl = document.getElementById('stepsValue');
     const distanceEl = document.getElementById('distanceValue');
@@ -130,24 +127,18 @@
       samplesCounterEl.textContent = `Judesio signalų: ${motionSamples}`;
     }
 
-    function setTrackingStatus(mode, detailText) {
-      statusDotEl.className = 'h-2.5 w-2.5 rounded-full';
-      if (mode === 'active') {
-        statusDotEl.classList.add('bg-brand-400');
-        statusTextEl.textContent = 'Aktyvu (Auto)';
-      } else if (mode === 'permission') {
-        statusDotEl.classList.add('bg-amber-400', 'animate-pulse');
-        statusTextEl.textContent = 'Reikia prisilietimo';
-      } else if (mode === 'checking') {
-        statusDotEl.classList.add('bg-sky-400', 'animate-pulse');
-        statusTextEl.textContent = 'Tikrinama...';
-      } else {
-        statusDotEl.classList.add('bg-rose-400');
-        statusTextEl.textContent = 'Nepasiekiama';
-      }
+    function markActive(detailText) {
+      statusDotEl.className = 'h-2.5 w-2.5 rounded-full bg-brand-400';
+      statusTextEl.textContent = 'Aktyvu';
       if (detailText) {
         sensorDetailEl.textContent = detailText;
       }
+    }
+
+    function addStep() {
+      state.steps += 1;
+      saveState();
+      renderMetrics();
     }
 
     function handleMotionEvent(event) {
@@ -157,27 +148,20 @@
       const x = acc.x ?? 0;
       const y = acc.y ?? 0;
       const z = acc.z ?? 0;
-
-      // Jei visi trys nuliai – dalis naršyklių blokuoja jutiklį arba jo nėra
       if (x === 0 && y === 0 && z === 0) return;
 
       motionSamples += 1;
-      if (motionSamples === 1) {
-        setTrackingStatus('active', 'Judesio jutiklis veikia – einant žingsniai skaičiuojami automatiškai.');
-      }
+      markActive('Aktyvu – judesio jutiklis fiksuoja ėjimą.');
 
       const magnitude = Math.sqrt(x * x + y * y + z * z);
       const now = Date.now();
 
       if (lastMagnitude !== null) {
         const delta = Math.abs(magnitude - lastMagnitude);
-        // Sušvelnintas slenkstis įprastam ėjimui su trumpu atvėsimu tarp žingsnių
-        if (delta > 1.75 && stepArmed && now - lastStepTime > 260) {
-          state.steps += 1;
+        if (delta > 1.7 && stepArmed && now - lastStepTime > 250) {
           lastStepTime = now;
           stepArmed = false;
-          saveState();
-          renderMetrics();
+          addStep();
         } else if (delta < 0.85) {
           stepArmed = true;
         }
@@ -191,53 +175,33 @@
 
     function attachMotionListener() {
       if (listenerAttached) return;
-      window.addEventListener('devicemotion', handleMotionEvent, { passive: true });
-      listenerAttached = true;
+      if (typeof window.DeviceMotionEvent !== 'undefined') {
+        window.addEventListener('devicemotion', handleMotionEvent, { passive: true });
+        listenerAttached = true;
+      }
     }
 
-    async function initAutoTracking() {
-      if (typeof window.DeviceMotionEvent === 'undefined') {
-        setTrackingStatus('unavailable', 'Šis įrenginys arba naršyklė nepalaiko automatinio judesio jutiklio.');
-        return;
+    async function requestSensorIfNeeded() {
+      if (
+        typeof window.DeviceMotionEvent !== 'undefined' &&
+        typeof DeviceMotionEvent.requestPermission === 'function'
+      ) {
+        try {
+          await DeviceMotionEvent.requestPermission();
+        } catch {}
       }
-
-      // iOS / Safari ir kai kurios naršyklės reikalauja leidimo per naudotojo veiksmą
-      if (typeof DeviceMotionEvent.requestPermission === 'function') {
-        setTrackingStatus('permission', 'Palieskite ekraną bet kurioje vietoje, kad leistumėte tikrinti judesį.');
-        const requestOnTap = async () => {
-          try {
-            const response = await DeviceMotionEvent.requestPermission();
-            if (response === 'granted') {
-              attachMotionListener();
-              setTrackingStatus('checking', 'Leidimas gautas – tikrinamas judesys...');
-            } else {
-              setTrackingStatus('unavailable', 'Leidimas naudoti judesio jutiklį atmestas.');
-            }
-          } catch {
-            setTrackingStatus('unavailable', 'Nepavyko gauti leidimo judesio jutikliui.');
-          }
-        };
-        document.addEventListener('pointerdown', requestOnTap, { once: true });
-        return;
-      }
-
-      // Android / kitos naršyklės, kuriose nereikia atskiro requestPermission
       attachMotionListener();
-      setTrackingStatus('checking', 'Tikrinamas judesio jutiklis – paeikite kelis žingsnius.');
-
-      // Jei per 3 sek. neateina joks signalas, informuojame aiškiai
-      setTimeout(() => {
-        if (motionSamples === 0) {
-          setTrackingStatus(
-            'checking',
-            'Laukiama jutiklio signalo... Jei žingsniai nekyla, patikrinkite, ar ekrane neužblokuoti jutikliai ir ar atidaryta per HTTPS.'
-          );
-        }
-      }, 3000);
     }
+
+    document.addEventListener('pointerdown', async () => {
+      markActive('Aktyvu – pradėtas ėjimo skaičiavimas.');
+      await requestSensorIfNeeded();
+      addStep();
+    });
 
     renderMetrics();
-    initAutoTracking();
+    markActive('Aktyvu – paliesk bet kur arba pradėk eiti.');
+    attachMotionListener();
   </script>
 </body>
 </html>
